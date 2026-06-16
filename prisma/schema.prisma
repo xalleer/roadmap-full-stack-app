@@ -1,0 +1,248 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String        @id @default(cuid())
+  email         String        @unique
+  passwordHash  String
+  name          String?
+  emailVerified DateTime?
+  image         String?
+  sessions      Session[]
+  accounts      Account[]
+  progress      Progress[]
+  notes         Note[]
+  moduleProgress ModuleProgress[]
+  moduleSubmissions ModuleSubmission[]
+  reviewConversations ReviewConversation[]
+  projects      Project[]
+  activityLogs  ActivityLog[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Phase {
+  id      String          @id
+  order   Int             @unique
+  title   String
+  modules RoadmapModule[]
+}
+
+model RoadmapModule {
+  id           String               @id
+  order        Int
+  title        String
+  detailMarkdown String             @default("") @db.Text
+  phaseId      String
+  phase        Phase                @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+  topics       Topic[]
+  progress     ModuleProgress[]
+  submissions  ModuleSubmission[]
+  conversations ReviewConversation[]
+
+  @@unique([phaseId, order])
+}
+
+model Topic {
+  id        String        @id
+  order     Int
+  title     String
+  moduleId  String
+  module    RoadmapModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  progress  Progress[]
+  notes     Note[]
+
+  @@unique([moduleId, order])
+}
+
+model Progress {
+  id          String   @id @default(cuid())
+  userId      String
+  topicId     String
+  completedAt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic       Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  userId    String
+  topicId   String
+  content   String   @db.Text
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic     Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@unique([userId, topicId])
+}
+
+model ModuleProgress {
+  id          String               @id @default(cuid())
+  userId      String
+  moduleId    String
+  status      ModuleProgressStatus @default(not_started)
+  bestScore   Int?
+  completedAt DateTime?
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module      RoadmapModule        @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  updatedAt   DateTime             @updatedAt
+  createdAt   DateTime             @default(now())
+
+  @@unique([userId, moduleId])
+}
+
+model ModuleSubmission {
+  id          String        @id @default(cuid())
+  userId      String
+  moduleId    String
+  explanation String        @default("") @db.Text
+  code        String        @default("") @db.Text
+  linksJson   Json?
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module      RoadmapModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  updatedAt   DateTime      @updatedAt
+  createdAt   DateTime      @default(now())
+
+  @@unique([userId, moduleId])
+}
+
+model ReviewConversation {
+  id          String               @id @default(cuid())
+  userId      String
+  moduleId    String
+  status      ReviewStatus         @default(open)
+  lastScore   Int?
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module      RoadmapModule        @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  messages    ReviewMessage[]
+  assessments ReviewAssessment[]
+  updatedAt   DateTime             @updatedAt
+  createdAt   DateTime             @default(now())
+
+  @@unique([userId, moduleId])
+}
+
+model ReviewMessage {
+  id             String             @id @default(cuid())
+  conversationId String
+  role           ReviewMessageRole
+  kind           ReviewMessageKind  @default(message)
+  content        String             @db.Text
+  conversation   ReviewConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime           @default(now())
+}
+
+model ReviewAssessment {
+  id             String             @id @default(cuid())
+  conversationId String
+  taskScore      Int
+  moduleScore    Int
+  verdict        String             @db.Text
+  strengthsJson  Json
+  gapsJson       Json
+  questionsJson  Json
+  nextStepsJson  Json
+  rawJson        Json
+  conversation   ReviewConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime           @default(now())
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  userId      String
+  key         String
+  title       String
+  status      ProjectStatus @default(not_started)
+  githubUrl   String?
+  deployUrl   String?
+  description String?       @db.Text
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([userId, key])
+}
+
+model ActivityLog {
+  id     String   @id @default(cuid())
+  userId String
+  date   DateTime @db.Date
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+}
+
+enum ProjectStatus {
+  not_started
+  in_progress
+  done
+}
+
+enum ModuleProgressStatus {
+  not_started
+  in_review
+  needs_work
+  passed
+}
+
+enum ReviewStatus {
+  open
+  needs_work
+  passed
+}
+
+enum ReviewMessageRole {
+  user
+  assistant
+}
+
+enum ReviewMessageKind {
+  submission
+  answer
+  questions
+  assessment
+  message
+}
